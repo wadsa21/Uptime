@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Оборудование · Обзор{% endblock %}
+
+{% macro badge(status) %}
+  {% if status == 'Критично' %}
+    <span class="px-2 py-0.5 rounded text-xs font-medium bg-crit/15 text-crit border border-crit/30">Критично</span>
+  {% elif status == 'Внимание' %}
+    <span class="px-2 py-0.5 rounded text-xs font-medium bg-warn/15 text-warn border border-warn/30">Внимание</span>
+  {% else %}
+    <span class="px-2 py-0.5 rounded text-xs font-medium bg-ok/15 text-ok border border-ok/30">Норма</span>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<!-- Шапка с 4 метриками -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+  <div class="bg-panel border border-line rounded-lg p-4">
+    <div class="text-xs text-muted uppercase tracking-wide">Всего единиц</div>
+    <div class="text-2xl font-semibold text-gray-100 mt-1">{{ metrics.total }}</div>
+  </div>
+  <div class="bg-panel border border-line rounded-lg p-4">
+    <div class="text-xs text-muted uppercase tracking-wide">Требуют внимания</div>
+    <div class="text-2xl font-semibold text-warn mt-1">{{ metrics.attention }}</div>
+  </div>
+  <div class="bg-panel border border-line rounded-lg p-4">
+    <div class="text-xs text-muted uppercase tracking-wide">Критичных</div>
+    <div class="text-2xl font-semibold text-crit mt-1">{{ metrics.critical }}</div>
+  </div>
+  <div class="bg-panel border border-line rounded-lg p-4">
+    <div class="text-xs text-muted uppercase tracking-wide">Предотвращено убытков / квартал</div>
+    <div class="text-2xl font-semibold text-ok mt-1">{{ metrics.prevented }} <span class="text-sm text-muted">₸</span></div>
+  </div>
+</div>
+
+<!-- Таблица оборудования -->
+<div class="bg-panel border border-line rounded-lg overflow-hidden">
+  <table class="w-full text-sm">
+    <thead class="text-xs text-muted uppercase tracking-wide border-b border-line">
+      <tr>
+        <th class="text-left font-medium px-4 py-3">Оборудование</th>
+        <th class="text-left font-medium px-4 py-3">Локация</th>
+        <th class="text-right font-medium px-4 py-3">Вибр., мм/с</th>
+        <th class="text-right font-medium px-4 py-3">Темп., °C</th>
+        <th class="text-right font-medium px-4 py-3">Ток, А</th>
+        <th class="text-left font-medium px-4 py-3 w-40">Health</th>
+        <th class="text-left font-medium px-4 py-3">Статус</th>
+        <th class="text-left font-medium px-4 py-3">Прогноз</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in machines %}
+      {% set bar = 'bg-crit' if m.status=='Критично' else ('bg-warn' if m.status=='Внимание' else 'bg-ok') %}
+      <tr onclick="location.href='/machine/{{ m.id }}'"
+          class="border-b border-line/60 last:border-0 cursor-pointer transition-colors
+                 {% if m.status=='Критично' %}bg-crit/10 hover:bg-crit/20{% else %}hover:bg-line/40{% endif %}">
+        <td class="px-4 py-3">
+          <div class="font-medium text-gray-100">{{ m.name }}</div>
+          <div class="text-xs text-muted">{{ m.inv }}</div>
+        </td>
+        <td class="px-4 py-3 text-muted">{{ m.location }}</td>
+        <td class="px-4 py-3 text-right tabular-nums">{{ m.current.vibration }}</td>
+        <td class="px-4 py-3 text-right tabular-nums">{{ m.current.temperature }}</td>
+        <td class="px-4 py-3 text-right tabular-nums">{{ m.current.current }}</td>
+        <td class="px-4 py-3">
+          <div class="flex items-center gap-2">
+            <div class="flex-1 h-1.5 rounded-full bg-line overflow-hidden">
+              <div class="h-full {{ bar }} rounded-full" style="width: {{ m.health }}%"></div>
+            </div>
+            <span class="text-xs tabular-nums text-muted w-7 text-right">{{ m.health }}</span>
+          </div>
+        </td>
+        <td class="px-4 py-3">{{ badge(m.status) }}</td>
+        <td class="px-4 py-3 text-xs">
+          {% if m.request_created %}
+            <span class="text-ok">Заявка создана</span>
+          {% elif m.forecast_days is none %}
+            <span class="text-muted">—</span>
+          {% elif m.forecast_days == 0 %}
+            <span class="text-crit font-medium">Отказ неизбежен</span>
+          {% else %}
+            <span class="{{ 'text-crit' if m.status=='Критично' else ('text-warn' if m.status=='Внимание' else 'text-muted') }}">
+              через {{ m.forecast_days }} дн.
+            </span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

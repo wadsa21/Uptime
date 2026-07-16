@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name }} · {{ m.inv }}{% endblock %}
+
+{% block content %}
+<a href="/" class="text-xs text-muted hover:text-gray-300">&larr; Ко всему оборудованию</a>
+
+<!-- Заголовок -->
+<div class="flex flex-wrap items-start gap-4 mt-3 mb-5">
+  <div>
+    <h1 class="text-2xl font-semibold text-gray-100">{{ m.name }}</h1>
+    <div class="text-muted mt-1">{{ m.location }} · инв. {{ m.inv }}</div>
+    <div class="text-xs text-muted mt-1">
+      Последнее ТО: {{ m.last_service }} · Наработка: {{ '{:,}'.format(m.runtime_hours).replace(',', ' ') }} ч
+    </div>
+  </div>
+  <div class="ml-auto text-right">
+    {% set c = 'crit' if m.status=='Критично' else ('warn' if m.status=='Внимание' else 'ok') %}
+    <span class="inline-block px-4 py-2 rounded-lg text-lg font-semibold
+                 bg-{{c}}/15 text-{{c}} border border-{{c}}/30">{{ m.status }}</span>
+    <div class="text-xs text-muted mt-1">Health score: <span class="tabular-nums text-gray-200">{{ m.health }}</span>/100</div>
+  </div>
+</div>
+
+<!-- Заявка создана -->
+{% if m.request_created %}
+<div class="mb-4 p-4 rounded-lg bg-ok/15 border border-ok/30 text-ok">
+  ✓ Заявка на ТО создана. Передана в службу эксплуатации.
+</div>
+{% endif %}
+
+<!-- Плашка прогноза -->
+{% set fc = 'crit' if m.status=='Критично' else ('warn' if m.status=='Внимание' else 'ok') %}
+<div class="mb-6 p-4 rounded-lg bg-{{fc}}/10 border border-{{fc}}/30">
+  <div class="text-{{fc}} font-medium">{{ forecast_text }}</div>
+</div>
+
+<!-- Графики -->
+<div class="space-y-4">
+  {% set charts = [
+      ('vibration', 'Вибрация, мм/с', 'crit'),
+      ('temperature', 'Температура, °C', 'warn'),
+      ('current', 'Ток, А', 'ok')
+  ] %}
+  {% for key, label, col in charts %}
+  <div class="bg-panel border border-line rounded-lg p-4">
+    <div class="flex items-center justify-between mb-2">
+      <div class="text-sm font-medium text-gray-200">{{ label }}</div>
+      <div class="text-xs text-muted">порог: {{ thresholds[key] }}</div>
+    </div>
+    <div class="h-48"><canvas id="chart-{{ key }}"></canvas></div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Рекомендация -->
+<div class="mt-6 bg-panel border border-line rounded-lg p-5">
+  <div class="text-xs text-muted uppercase tracking-wide mb-2">Рекомендация</div>
+  <p class="text-gray-200 leading-relaxed">{{ m.recommendation }}</p>
+</div>
+
+<!-- Кнопка заявки -->
+<form method="POST" action="/machine/{{ m.id }}/request" class="mt-4">
+  <button type="submit"
+          class="px-5 py-2.5 rounded-lg bg-ok/20 text-ok border border-ok/40 font-medium hover:bg-ok/30 transition-colors
+                 {% if m.request_created %}opacity-50{% endif %}"
+          {% if m.request_created %}disabled{% endif %}>
+    {{ 'Заявка уже создана' if m.request_created else 'Создать заявку на ТО' }}
+  </button>
+</form>
+
+<script>
+  const DATES = {{ m.dates | tojson }};
+  const SERIES = {{ m.series | tojson }};
+  const THRESHOLDS = {{ thresholds | tojson }};
+  const COLORS = { crit: '#f85149', warn: '#d29922', ok: '#3fb950' };
+
+  function makeChart(key, color) {
+    const data = SERIES[key];
+    const thr = THRESHOLDS[key];
+    const ctx = document.getElementById('chart-' + key);
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: DATES,
+        datasets: [
+          {
+            data: data,
+            borderColor: color,
+            backgroundColor: color + '22',
+            borderWidth: 2, pointRadius: 0, tension: 0.25, fill: true
+          },
+          {
+            // порог — горизонтальная пунктирная линия
+            data: DATES.map(() => thr),
+            borderColor: '#8b949e',
+            borderWidth: 1, borderDash: [6, 4], pointRadius: 0, fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+        scales: {
+          x: { ticks: { color: '#8b949e', maxTicksLimit: 8 }, grid: { color: '#21262d' } },
+          y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+        }
+      }
+    });
+  }
+
+  makeChart('vibration', COLORS.crit);
+  makeChart('temperature', COLORS.warn);
+  makeChart('current', COLORS.ok);
+</script>
+{% endblock %}
